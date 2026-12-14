@@ -1,0 +1,1562 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>대한민국 지도 & 지역 탐색 대시보드</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Pretendard & Inter 폰트 로드 -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    :root {
+      --bg-canvas: #070A12;
+      --bg-rail: #090D18;
+      --bg-card: rgba(14, 19, 32, 0.78);
+      --bg-card-hover: rgba(19, 25, 43, 0.88);
+      --bg-tile: rgba(255, 255, 255, 0.04);
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-highlight: rgba(255, 255, 255, 0.16);
+      --text-primary: #F8FAFC;
+      --text-secondary: #94A3B8;
+      --text-muted: #64748B;
+      --accent-blue: #3B82F6;
+      --accent-violet: #8B5CF6;
+      --accent-amber: #F59E0B;
+      --accent-green: #22C55E;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Pretendard', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    /* 숫자 정렬 고정 */
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 은은한 배경 방사형 발광 (Ambient Glow) */
+    .ambient-glow-blue {
+      position: fixed;
+      top: -120px;
+      right: 8%;
+      width: 520px;
+      height: 520px;
+      background: radial-gradient(circle, rgba(37, 99, 235, 0.24) 0%, rgba(37, 99, 235, 0.06) 45%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+      filter: blur(20px);
+    }
+
+    .ambient-glow-orange {
+      position: fixed;
+      bottom: -100px;
+      right: -60px;
+      width: 500px;
+      height: 500px;
+      background: radial-gradient(circle, rgba(234, 88, 12, 0.22) 0%, rgba(234, 88, 12, 0.05) 45%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+      filter: blur(24px);
+    }
+
+    /* 글래스모피즘 카드 */
+    .glass-card {
+      background: linear-gradient(145deg, rgba(16, 22, 37, 0.82), rgba(11, 15, 26, 0.88));
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      transition: border-color 0.25s ease, transform 0.25s ease;
+    }
+
+    .glass-card:hover {
+      border-color: rgba(255, 255, 255, 0.13);
+    }
+
+    /* 좌측 네비게이션 레일 */
+    .nav-rail {
+      background-color: rgba(9, 13, 24, 0.92);
+      backdrop-filter: blur(16px);
+      border-right: 1px solid var(--border-subtle);
+    }
+
+    .nav-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+
+    .nav-btn:hover {
+      background-color: rgba(255, 255, 255, 0.06);
+      color: var(--text-primary);
+    }
+
+    .nav-btn.active {
+      background: linear-gradient(135deg, #3B82F6, #2563EB);
+      color: #FFFFFF;
+      box-shadow: 0 0 20px rgba(59, 130, 246, 0.55);
+    }
+
+    /* 대한민국 지도 SVG 인터랙티브 스타일 */
+    .korea-region {
+      fill: rgba(30, 41, 66, 0.85);
+      stroke: rgba(148, 163, 184, 0.45);
+      stroke-width: 1.6;
+      stroke-linejoin: round;
+      cursor: pointer;
+      transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .korea-region:hover {
+      fill: rgba(59, 130, 246, 0.45);
+      stroke: #93C5FD;
+      stroke-width: 2;
+      filter: drop-shadow(0 0 8px rgba(59, 130, 246, 0.5));
+    }
+
+    .korea-region.selected {
+      fill: url(#regionActiveGrad);
+      stroke: #93C5FD;
+      stroke-width: 2.2;
+      filter: drop-shadow(0 0 14px rgba(59, 130, 246, 0.75));
+    }
+
+    .korea-region.explored:not(.selected) {
+      fill: rgba(34, 197, 94, 0.25);
+      stroke: rgba(74, 222, 128, 0.65);
+    }
+
+    .region-label {
+      font-size: 11px;
+      font-weight: 600;
+      fill: #E2E8F0;
+      pointer-events: none;
+      text-anchor: middle;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+    }
+
+    /* 발광 웨이브 라인 효과 */
+    .glow-wave {
+      filter: drop-shadow(0 0 8px rgba(59, 130, 246, 0.65));
+    }
+
+    /* 캡슐 막대 차트 */
+    .capsule-bar {
+      border-radius: 999px;
+      background: linear-gradient(180deg, #38BDF8 0%, #2563EB 60%, rgba(37, 99, 235, 0.25) 100%);
+      transition: height 0.5s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease;
+    }
+
+    .capsule-bar.highlighted {
+      background: linear-gradient(180deg, #60A5FA 0%, #3B82F6 55%, #8B5CF6 100%);
+      box-shadow: 0 0 16px rgba(59, 130, 246, 0.55);
+    }
+
+    /* 3x2 테마 숏컷 타일 */
+    .shortcut-tile {
+      background-color: var(--bg-tile);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      border-radius: 14px;
+      transition: all 0.2s ease;
+    }
+
+    .shortcut-tile:hover {
+      background-color: rgba(255, 255, 255, 0.09);
+      border-color: rgba(96, 165, 250, 0.35);
+      transform: translateY(-2px);
+    }
+
+    /* 커스텀 스크롤바 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.2);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.35);
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-blue-500/30 selection:text-blue-200">
+  <!-- 배경 은은한 방사형 발광 -->
+  <div class="ambient-glow-blue"></div>
+  <div class="ambient-glow-orange"></div>
+
+  <!-- 전체 레이아웃 래퍼 -->
+  <div class="relative z-10 flex min-h-screen flex-col md:flex-row">
+    
+    <!-- 좌측 슬림 네비게이션 레일 (모바일에서는 상단 바) -->
+    <aside class="nav-rail flex w-full flex-row items-center justify-between px-4 py-3 md:fixed md:inset-y-0 md:left-0 md:w-[76px] md:flex-col md:px-0 md:py-6 z-30">
+      <!-- 상단 로고 & 메뉴 아이콘 -->
+      <div class="flex flex-row items-center gap-3 md:flex-col md:gap-4">
+        <!-- 한국 나침반 배지 -->
+        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/15 border border-blue-400/30 text-blue-400 font-bold text-sm tracking-tight" title="한국지리 탐험 대시보드">
+          KR
+        </div>
+
+        <div class="hidden md:block w-6 h-[1px] bg-white/10 my-1"></div>
+
+        <!-- 네비게이션 버튼들 -->
+        <button onclick="scrollToSection('section-map', this)" class="nav-btn active" title="전국 지도 홈">
+          <i data-lucide="compass" class="w-5 h-5"></i>
+        </button>
+        <button onclick="scrollToSection('section-progress', this)" class="nav-btn" title="탐사 달성률 & 퀴즈">
+          <i data-lucide="pie-chart" class="w-5 h-5"></i>
+        </button>
+        <button onclick="scrollToSection('section-checklist', this)" class="nav-btn" title="학습 체크리스트">
+          <i data-lucide="check-square" class="w-5 h-5"></i>
+        </button>
+        <button onclick="scrollToSection('section-stats', this)" class="nav-btn" title="권역 지표 & 테마">
+          <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- 하단 사용자 프로필 & 안내 -->
+      <div class="flex flex-row items-center gap-3 md:flex-col md:gap-4">
+        <button onclick="showToast('다크 글래스모피즘 학습 모드가 활성화되어 있습니다.')" class="flex flex-col items-center gap-1 text-slate-400 hover:text-white transition cursor-pointer" title="화면 테마">
+          <div class="w-9 h-9 rounded-xl bg-white/5 flex items-center justify-center border border-white/10">
+            <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+          </div>
+          <span class="hidden md:block text-[10px] font-medium">Dark</span>
+        </button>
+
+        <div class="flex flex-col items-center gap-1" title="고등학교 1학년 탐험가">
+          <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-blue-600 via-indigo-500 to-purple-500 p-[1.5px] shadow-lg shadow-blue-500/20">
+            <div class="w-full h-full rounded-full bg-[#0E1320] flex items-center justify-center text-xs font-bold text-blue-300">
+              고1
+            </div>
+          </div>
+          <span class="hidden md:block text-[10px] text-slate-400 font-medium">탐험가</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 우측 메인 벤토 그리드 컨테이너 -->
+    <main class="flex-1 p-4 sm:p-6 md:pl-[100px] md:pr-7 md:py-6 max-w-[1440px] mx-auto w-full">
+      
+      <!-- 2열 비대칭 벤토 그리드 -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+        <!-- =========================================================
+             ROW 1: [카드 1] 인터랙티브 대한민국 지도 (8칸) + [카드 2] 날씨 & 기후 (4칸)
+             ========================================================= -->
+        
+        <!-- [카드 1] 인터랙티브 대한민국 지도 & 지역 브리핑 -->
+        <section id="section-map" class="glass-card p-5 sm:p-6 lg:col-span-8 flex flex-col justify-between relative overflow-hidden">
+          <!-- 상단 헤더 & 권역 선택 필 버튼 -->
+          <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+            <div>
+              <div class="flex items-center gap-2 text-xs font-medium text-blue-400 mb-1">
+                <span class="inline-block w-2 h-2 rounded-full bg-blue-400 animate-pulse"></span>
+                <span>대한민국 권역별 인터랙티브 탐사</span>
+              </div>
+              <h1 id="region-title" class="text-2xl sm:text-[26px] font-bold tracking-tight text-white">
+                수도권 <span class="text-base font-normal text-slate-400 ml-1">서울 · 경기 · 인천</span>
+              </h1>
+              <p id="region-subtitle" class="text-sm text-slate-300 mt-1">
+                대한민국의 정치·경제·문화 중심지이자 한강 하류의 대도시권
+              </p>
+            </div>
+
+            <!-- 탐사 완료 토글 버튼 -->
+            <button id="explore-toggle-btn" onclick="toggleExploredRegion()" class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer bg-blue-500/15 border-blue-400/30 text-blue-300 hover:bg-blue-500/25">
+              <i id="explore-toggle-icon" data-lucide="map-pin" class="w-4 h-4"></i>
+              <span id="explore-toggle-text">탐사 완료 표시</span>
+            </button>
+          </div>
+
+          <!-- 중앙: 대한민국 지도 SVG + 선택 권역 핵심 정보 & 웨이브 차트 -->
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center my-1">
+            
+            <!-- 좌측: 인터랙티브 대한민국 권역 지도 SVG (6칸) -->
+            <div class="md:col-span-6 flex flex-col items-center justify-center bg-[#090E1A]/80 rounded-2xl border border-white/5 p-3 relative">
+              <span class="absolute top-3 left-3 text-[11px] text-slate-400 bg-white/5 px-2.5 py-1 rounded-full">
+                지도의 권역을 클릭하세요
+              </span>
+
+              <!-- 세련된 대한민국 6대 권역 SVG -->
+              <svg viewBox="0 0 320 380" class="w-full max-w-[270px] h-auto select-none">
+                <defs>
+                  <linearGradient id="regionActiveGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.9" />
+                    <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0.85" />
+                  </linearGradient>
+                </defs>
+
+                <!-- 1. 수도권 (서울·경기·인천) -->
+                <g onclick="selectRegion('sudo')">
+                  <path id="map-sudo" class="korea-region selected" d="M 98,55 L 132,48 L 148,72 L 145,112 L 118,125 L 92,115 L 82,88 L 90,72 Z" />
+                  <!-- 강화도/인천 섬 디테일 -->
+                  <circle cx="76" cy="84" r="5" class="korea-region selected" id="map-sudo-island" />
+                  <text x="116" y="92" class="region-label">수도권</text>
+                </g>
+
+                <!-- 2. 강원권 -->
+                <g onclick="selectRegion('gangwon')">
+                  <path id="map-gangwon" class="korea-region" d="M 132,48 L 195,38 L 222,78 L 245,126 L 195,134 L 155,122 L 145,112 L 148,72 Z" />
+                  <text x="188" y="92" class="region-label">강원권</text>
+                </g>
+
+                <!-- 3. 충청권 (대전·세종·충남·충북) -->
+                <g onclick="selectRegion('chungcheong')">
+                  <path id="map-chungcheong" class="korea-region" d="M 88,124 L 118,125 L 145,112 L 155,122 L 195,134 L 182,174 L 146,192 L 115,186 L 85,172 L 74,145 Z" />
+                  <text x="134" y="158" class="region-label">충청권</text>
+                </g>
+
+                <!-- 4. 호남권 (광주·전북·전남) -->
+                <g onclick="selectRegion('honam')">
+                  <path id="map-honam" class="korea-region" d="M 85,172 L 115,186 L 146,192 L 148,248 L 128,292 L 88,302 L 66,282 L 72,232 L 78,195 Z" />
+                  <!-- 신안/진도/완도 다도해 섬 표현 -->
+                  <circle cx="56" cy="274" r="4" class="korea-region" />
+                  <circle cx="68" cy="306" r="4.5" class="korea-region" />
+                  <text x="106" y="244" class="region-label">호남권</text>
+                </g>
+
+                <!-- 5. 영남권 (부산·대구·울산·경북·경남) -->
+                <g onclick="selectRegion('yeongnam')">
+                  <path id="map-yeongnam" class="korea-region" d="M 195,134 L 245,126 L 254,185 L 248,244 L 216,274 L 166,284 L 128,292 L 148,248 L 146,192 L 182,174 Z" />
+                  <!-- 울릉도 & 독도 -->
+                  <circle cx="286" cy="118" r="4.5" class="korea-region" />
+                  <circle cx="302" cy="124" r="2.5" class="korea-region" />
+                  <text x="292" y="108" class="region-label" style="font-size: 9px; fill: #93C5FD;">울릉·독도</text>
+                  <text x="198" y="218" class="region-label">영남권</text>
+                </g>
+
+                <!-- 6. 제주권 -->
+                <g onclick="selectRegion('jeju')">
+                  <ellipse id="map-jeju" cx="95" cy="346" rx="28" ry="13" class="korea-region" />
+                  <text x="95" y="350" class="region-label" style="font-size: 10px;">제주권</text>
+                </g>
+              </svg>
+
+              <!-- 권역 빠른 선택 필 버튼 -->
+              <div class="flex flex-wrap justify-center gap-1.5 mt-1">
+                <button onclick="selectRegion('sudo')" data-pill="sudo" class="region-pill px-2.5 py-1 rounded-lg text-[11px] font-medium bg-blue-600 text-white transition cursor-pointer">수도권</button>
+                <button onclick="selectRegion('gangwon')" data-pill="gangwon" class="region-pill px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white/5 text-slate-300 hover:bg-white/10 transition cursor-pointer">강원</button>
+                <button onclick="selectRegion('chungcheong')" data-pill="chungcheong" class="region-pill px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white/5 text-slate-300 hover:bg-white/10 transition cursor-pointer">충청</button>
+                <button onclick="selectRegion('honam')" data-pill="honam" class="region-pill px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white/5 text-slate-300 hover:bg-white/10 transition cursor-pointer">호남</button>
+                <button onclick="selectRegion('yeongnam')" data-pill="yeongnam" class="region-pill px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white/5 text-slate-300 hover:bg-white/10 transition cursor-pointer">영남</button>
+                <button onclick="selectRegion('jeju')" data-pill="jeju" class="region-pill px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white/5 text-slate-300 hover:bg-white/10 transition cursor-pointer">제주</button>
+              </div>
+            </div>
+
+            <!-- 우측: 선택된 권역 핵심 요약 & 발광 웨이브 그래프 (6칸) -->
+            <div class="md:col-span-6 flex flex-col justify-between h-full gap-4">
+              <!-- 핵심 키워드 뱃지들 -->
+              <div class="bg-white/[0.03] border border-white/[0.06] rounded-2xl p-4">
+                <div class="text-xs text-slate-400 mb-2 flex items-center justify-between">
+                  <span>주요 행정구역 및 핵심 키워드</span>
+                  <span id="region-badge-status" class="text-[11px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300">탐사 중</span>
+                </div>
+                <div id="region-keywords" class="flex flex-wrap gap-2 mb-3">
+                  <!-- JS로 동적 렌더링 -->
+                </div>
+                <p id="region-description" class="text-xs sm:text-[13px] leading-relaxed text-slate-300">
+                  <!-- JS로 동적 렌더링 -->
+                </p>
+              </div>
+
+              <!-- 월별 계절·관광 매력도 발광 웨이브 그래프 -->
+              <div class="bg-white/[0.03] border border-white/[0.06] rounded-2xl p-4">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-xs font-medium text-slate-300">월별 계절 매력도 & 기온 추이</span>
+                  <span id="peak-season-label" class="text-[11px] font-semibold text-sky-400">최적기: 5월 · 10월</span>
+                </div>
+                <svg viewBox="0 0 280 78" class="w-full h-[74px] overflow-visible">
+                  <defs>
+                    <linearGradient id="waveLineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stop-color="#3B82F6" />
+                      <stop offset="50%" stop-color="#38BDF8" />
+                      <stop offset="100%" stop-color="#8B5CF6" />
+                    </linearGradient>
+                    <linearGradient id="waveAreaGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.28" />
+                      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0" />
+                    </linearGradient>
+                  </defs>
+                  <!-- 웨이브 영역 -->
+                  <path id="region-wave-area" d="M 10,58 Q 55,48 95,36 T 185,22 T 270,30 L 270,74 L 10,74 Z" fill="url(#waveAreaGrad)" />
+                  <!-- 웨이브 라인 -->
+                  <path id="region-wave-line" class="glow-wave" d="M 10,58 Q 55,48 95,36 T 185,22 T 270,30" fill="none" stroke="url(#waveLineGrad)" stroke-width="2.6" stroke-linecap="round" />
+                  <!-- 데이터 노드 점 -->
+                  <g id="region-wave-dots"></g>
+                </svg>
+                <div class="flex justify-between text-[10px] text-slate-500 mt-1 tabular-nums">
+                  <span>1월</span><span>3월</span><span>5월</span><span>7월</span><span>9월</span><span>11월</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- [카드 2] 선택 지역 날씨 & 기후 요약 (4칸) -->
+        <section class="glass-card p-5 sm:p-6 lg:col-span-4 flex flex-col justify-between">
+          <div>
+            <div class="flex items-start justify-between">
+              <div>
+                <p id="today-date" class="text-sm font-semibold text-white">2026년 12월 14일</p>
+                <p id="today-day" class="text-xs text-slate-400 mt-0.5">월요일 · 한국지리 탐사 일지</p>
+              </div>
+              <span id="weather-region-tag" class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-white/5 text-slate-300 border border-white/10">
+                수도권 기준
+              </span>
+            </div>
+
+            <!-- 기온 & 날씨 아이콘 -->
+            <div class="flex items-center gap-5 my-6">
+              <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-500/20 to-blue-500/20 border border-white/10 flex items-center justify-center relative">
+                <i id="weather-icon" data-lucide="sun-medium" class="w-9 h-9 text-amber-400"></i>
+              </div>
+              <div>
+                <div class="flex items-baseline gap-2">
+                  <span id="weather-temp" class="text-4xl font-bold text-white tabular-nums">4°</span>
+                  <span id="weather-status" class="text-sm font-medium text-slate-300">맑음 · 건조</span>
+                </div>
+                <div class="flex items-center gap-3 text-xs text-slate-400 mt-1.5 tabular-nums">
+                  <span id="weather-high">최고: 6°</span>
+                  <span>•</span>
+                  <span id="weather-low">최저: -3°</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 한국지리 기후 특징 요약 박스 -->
+          <div class="bg-white/[0.03] border border-white/[0.06] rounded-xl p-3.5">
+            <div class="flex items-center gap-1.5 text-xs font-semibold text-amber-300 mb-1">
+              <i data-lucide="cloud-sun" class="w-3.5 h-3.5"></i>
+              <span>한국지리 기후 포인트</span>
+            </div>
+            <p id="climate-summary" class="text-xs text-slate-300 leading-relaxed">
+              유라시아 대륙 동안에 위치해 연교차가 크며, 겨울에는 북서 계절풍의 영향으로 춥고 건조한 날씨가 나타납니다.
+            </p>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             ROW 2: [카드 3] 전국 탐사 달성률 (6칸) + [카드 4] 한국지리 미니 퀴즈 (6칸)
+             ========================================================= -->
+
+        <!-- [카드 3] 전국 탐사 달성률 (원형 게이지) -->
+        <section id="section-progress" class="glass-card p-5 sm:p-6 lg:col-span-6 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-base font-semibold text-white">전국 권역 탐사 달성률</h2>
+            <span class="text-xs text-slate-400 bg-white/5 px-2.5 py-1 rounded-lg">실시간 연동</span>
+          </div>
+
+          <div class="flex flex-col sm:flex-row items-center justify-between gap-6 my-2">
+            <!-- 좌측 텍스트 KPI -->
+            <div class="flex-1 w-full">
+              <div class="flex items-baseline gap-1">
+                <span id="progress-percent" class="text-4xl sm:text-5xl font-bold text-white tabular-nums">33</span>
+                <span class="text-xl font-semibold text-blue-400">%</span>
+              </div>
+              <p id="progress-message" class="text-xs sm:text-sm text-sky-400 font-medium mt-1">
+                좋은 출발이에요! 다른 권역도 클릭해 탐사해보세요.
+              </p>
+
+              <div class="grid grid-cols-2 gap-4 mt-5 pt-4 border-t border-white/10">
+                <div>
+                  <span class="text-[11px] text-slate-400 block">탐사 완료 권역</span>
+                  <span id="explored-count" class="text-xl font-bold text-white tabular-nums mt-0.5 block">2</span>
+                </div>
+                <div>
+                  <span class="text-[11px] text-slate-400 block">전체 대한민국 권역</span>
+                  <span class="text-xl font-bold text-slate-300 tabular-nums mt-0.5 block">6</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 우측 원형 프로그레스 링 -->
+            <div class="relative w-36 h-36 flex items-center justify-center shrink-0">
+              <svg class="w-full h-full -rotate-90" viewBox="0 0 120 120">
+                <defs>
+                  <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#38BDF8" />
+                    <stop offset="50%" stop-color="#3B82F6" />
+                    <stop offset="100%" stop-color="#8B5CF6" />
+                  </linearGradient>
+                </defs>
+                <!-- 배경 트랙 -->
+                <circle cx="60" cy="60" r="48" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="11" />
+                <!-- 진행 아크 -->
+                <circle id="progress-ring-circle" cx="60" cy="60" r="48" fill="none" stroke="url(#ringGrad)" stroke-width="11" stroke-linecap="round" stroke-dasharray="301.59" stroke-dashoffset="201" style="transition: stroke-dashoffset 0.6s cubic-bezier(0.22, 1, 0.36, 1);" />
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span id="ring-fraction" class="text-base font-bold text-white tabular-nums">2 / 6</span>
+                <span class="text-[10px] text-slate-400">권역 완료</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- [카드 4] 한국지리 미니 퀴즈 -->
+        <section class="glass-card p-5 sm:p-6 lg:col-span-6 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <h2 class="text-base font-semibold text-white">한국지리 미니 퀴즈</h2>
+              <span id="quiz-region-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-400/25">
+                수도권 문제
+              </span>
+            </div>
+            <div class="flex items-center gap-2 text-xs tabular-nums">
+              <span class="text-slate-400">누적 점수:</span>
+              <span id="quiz-score" class="font-bold text-amber-400">0점</span>
+            </div>
+          </div>
+
+          <!-- 퀴즈 질문 및 선택지 -->
+          <div class="flex-1 flex flex-col justify-between">
+            <p id="quiz-question" class="text-sm font-medium text-slate-100 leading-snug mb-3">
+              Q. 수도권의 한강 하구 지역에 발달한 지형으로 옳은 것은?
+            </p>
+
+            <div id="quiz-options" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <!-- JS로 4지선다 버튼 동적 생성 -->
+            </div>
+
+            <!-- 퀴즈 피드백 & 다음 문제 버튼 -->
+            <div class="flex items-center justify-between mt-3 pt-2.5 border-t border-white/10">
+              <p id="quiz-feedback" class="text-xs text-slate-400">
+                정답을 선택하면 해설을 확인할 수 있어요!
+              </p>
+              <button onclick="nextQuizQuestion()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/15 text-white transition cursor-pointer shrink-0 ml-2">
+                다른 문제 →
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             ROW 3: [카드 5] 지역별 탐방·학습 체크리스트 (6칸) + [카드 6] 권역별 지표 비교 막대 차트 (6칸)
+             ========================================================= -->
+
+        <!-- [카드 5] 지역별 탐방·학습 체크리스트 -->
+        <section id="section-checklist" class="glass-card p-5 sm:p-6 lg:col-span-6 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h2 class="text-base font-semibold text-white">지역별 탐방 · 학습 미션</h2>
+                <p id="checklist-subtitle" class="text-xs text-slate-400 mt-0.5">수도권 핵심 지리 포인트 체크</p>
+              </div>
+              <button onclick="toggleAddTaskInput()" class="w-8 h-8 rounded-xl bg-white/5 hover:bg-blue-500/20 border border-white/10 flex items-center justify-center text-slate-300 hover:text-blue-300 transition cursor-pointer" title="새 학습 목표 추가">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <!-- 새 목표 입력 폼 (기본 숨김) -->
+            <form id="add-task-form" onsubmit="addCustomTask(event)" class="hidden mb-3 flex gap-2">
+              <input id="new-task-input" type="text" placeholder="나만의 지역 탐사 목표를 입력하세요..." class="flex-1 bg-[#090D18] border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500" />
+              <button type="submit" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition cursor-pointer">
+                추가
+              </button>
+            </form>
+
+            <!-- 체크리스트 목록 -->
+            <ul id="checklist-items" class="space-y-2.5 max-h-[210px] overflow-y-auto pr-1">
+              <!-- JS로 동적 렌더링 -->
+            </ul>
+          </div>
+        </section>
+
+        <!-- [카드 6] 권역별 주요 지표 비교 (캡슐 세로 막대 차트) -->
+        <section id="section-stats" class="glass-card p-5 sm:p-6 lg:col-span-6 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-base font-semibold text-white">권역별 주요 지표 비교</h2>
+              <p class="text-xs text-slate-400 mt-0.5">선택된 권역이 보라·파랑 그라데이션으로 강조됩니다</p>
+            </div>
+
+            <!-- 지표 전환 셀렉트 -->
+            <select id="metric-selector" onchange="renderBarChart()" class="bg-[#090D18] border border-white/10 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer">
+              <option value="population">인구 비중 (%)</option>
+              <option value="area">면적 비중 (%)</option>
+              <option value="heritage">국가유산 수 (건)</option>
+            </select>
+          </div>
+
+          <!-- 캡슐 세로 막대 차트 영역 -->
+          <div id="bar-chart-container" class="grid grid-cols-6 gap-2 sm:gap-4 items-end h-[185px] pt-8 pb-1 px-2">
+            <!-- JS로 6개 권역 캡슐 막대 렌더링 -->
+          </div>
+        </section>
+
+        <!-- =========================================================
+             ROW 4: [카드 7] 지역 테마 숏컷 3x2 타일 (12칸 전체)
+             ========================================================= -->
+        <section class="glass-card p-5 sm:p-6 lg:col-span-12">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-base font-semibold text-white">
+                <span id="theme-region-name" class="text-blue-400">수도권</span> 테마별 심화 백과
+              </h2>
+              <p class="text-xs text-slate-400 mt-0.5">각 테마 타일을 클릭하면 고등학교 한국지리 수준의 핵심 정리 팝업이 열립니다</p>
+            </div>
+            <span class="text-[11px] text-slate-400 bg-white/5 px-3 py-1 rounded-full border border-white/5">
+              6대 테마 숏컷
+            </span>
+          </div>
+
+          <!-- 3x2 (모바일 2x3, 데스크톱 6열 또는 3x2) 반응형 그리드 -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+            <button onclick="openThemeModal('topography')" class="shortcut-tile p-4 flex flex-col items-center justify-center gap-2.5 cursor-pointer group">
+              <div class="w-11 h-11 rounded-xl bg-blue-500/15 border border-blue-400/20 flex items-center justify-center text-blue-400 group-hover:scale-110 transition">
+                <i data-lucide="mountain" class="w-5 h-5"></i>
+              </div>
+              <span class="text-xs font-semibold text-slate-200">지형 (산·강)</span>
+            </button>
+
+            <button onclick="openThemeModal('coast')" class="shortcut-tile p-4 flex flex-col items-center justify-center gap-2.5 cursor-pointer group">
+              <div class="w-11 h-11 rounded-xl bg-cyan-500/15 border border-cyan-400/20 flex items-center justify-center text-cyan-400 group-hover:scale-110 transition">
+                <i data-lucide="waves" class="w-5 h-5"></i>
+              </div>
+              <span class="text-xs font-semibold text-slate-200">해안 · 섬</span>
+            </button>
+
+            <button onclick="openThemeModal('culture')" class="shortcut-tile p-4 flex flex-col items-center justify-center gap-2.5 cursor-pointer group">
+              <div class="w-11 h-11 rounded-xl bg-purple-500/15 border border-purple-400/20 flex items-center justify-center text-purple-400 group-hover:scale-110 transition">
+                <i data-lucide="landmark" class="w-5 h-5"></i>
+              </div>
+              <span class="text-xs font-semibold text-slate-200">역사 · 문화</span>
+            </button>
+
+            <button onclick="openThemeModal('food')" class="shortcut-tile p-4 flex flex-col items-center justify-center gap-2.5 cursor-pointer group">
+              <div class="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-400/20 flex items-center justify-center text-amber-400 group-hover:scale-110 transition">
+                <i data-lucide="utensils" class="w-5 h-5"></i>
+              </div>
+              <span class="text-xs font-semibold text-slate-200">특산물 · 음식</span>
+            </button>
+
+            <button onclick="openThemeModal('climate')" class="shortcut-tile p-4 flex flex-col items-center justify-center gap-2.5 cursor-pointer group">
+              <div class="w-11 h-11 rounded-xl bg-orange-500/15 border border-orange-400/20 flex items-center justify-center text-orange-400 group-hover:scale-110 transition">
+                <i data-lucide="thermometer-sun" class="w-5 h-5"></i>
+              </div>
+              <span class="text-xs font-semibold text-slate-200">기후 특징</span>
+            </button>
+
+            <button onclick="openThemeModal('summary')" class="shortcut-tile p-4 flex flex-col items-center justify-center gap-2.5 cursor-pointer group">
+              <div class="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-400/20 flex items-center justify-center text-emerald-400 group-hover:scale-110 transition">
+                <i data-lucide="book-open-check" class="w-5 h-5"></i>
+              </div>
+              <span class="text-xs font-semibold text-slate-200">핵심 요약</span>
+            </button>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- =========================================================
+       테마 상세 정보 글래스모피즘 모달 팝업
+       ========================================================= -->
+  <div id="theme-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4" onclick="closeThemeModal(event)">
+    <div class="glass-card max-w-lg w-full p-6 border border-white/15 shadow-2xl relative animate-[fadeIn_0.2s_ease-out]" onclick="event.stopPropagation()">
+      <div class="flex items-start justify-between gap-4 mb-4">
+        <div class="flex items-center gap-3">
+          <div id="modal-icon-box" class="w-11 h-11 rounded-xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center text-blue-400">
+            <i data-lucide="mountain" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <span id="modal-region-tag" class="text-xs font-medium text-blue-400">수도권 · 지형</span>
+            <h3 id="modal-title" class="text-lg font-bold text-white">지형 (산과 강) 핵심 정리</h3>
+          </div>
+        </div>
+        <button onclick="hideModal()" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="bg-[#080C16]/90 border border-white/10 rounded-2xl p-4 mb-4">
+        <p id="modal-content" class="text-sm text-slate-200 leading-relaxed">
+          상세 설명이 여기에 표시됩니다.
+        </p>
+      </div>
+
+      <div class="flex items-center justify-between">
+        <span id="modal-exam-tip" class="text-xs text-amber-300 font-medium">
+          💡 시험 포인트: 핵심 지명과 지형 형성 원리를 연결하세요!
+        </span>
+        <button onclick="hideModal()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white transition cursor-pointer">
+          확인 완료
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 메시지 박스 -->
+  <div id="toast-box" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2.5 bg-[#131B2E]/95 border border-blue-400/30 text-white px-4 py-3 rounded-2xl shadow-xl backdrop-blur-md text-xs font-medium">
+    <i data-lucide="info" class="w-4 h-4 text-blue-400"></i>
+    <span id="toast-message">알림 메시지</span>
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. 대한민국 6대 권역 데이터 모델
+    // =========================================================
+    const REGIONS_DATA = {
+      sudo: {
+        id: 'sudo',
+        name: '수도권',
+        subCities: '서울 · 경기 · 인천',
+        subtitle: '대한민국의 정치·경제·문화 중심지이자 한강 하류의 대도시권',
+        keywords: ['#한강하류', '#교외화현상', '#신도시', '#갯벌·간척지', '#인구집중'],
+        description: '전체 인구의 약 50% 이상이 거주하는 거대 도시권입니다. 서울을 중심으로 위성도시와 신도시가 발달했으며, 교통망 확충으로 통근·통학권이 넓어졌습니다.',
+        peakSeason: '최적기: 5월 · 10월',
+        wavePath: 'M 10,56 Q 55,44 95,28 T 185,20 T 270,34',
+        waveArea: 'M 10,56 Q 55,44 95,28 T 185,20 T 270,34 L 270,74 L 10,74 Z',
+        wavePoints: [[10,56], [62,42], [114,26], [166,22], [218,24], [270,34]],
+        weather: {
+          temp: '4°',
+          status: '맑음 · 건조',
+          high: '6°',
+          low: '-3°',
+          icon: 'sun-medium',
+          climateSummary: '냉대 동계 건조 기후(Dw)의 특성이 나타나며, 대도시의 열섬 현상으로 주변 촌락보다 기온이 다소 높게 나타납니다.'
+        },
+        metrics: { population: 50.7, area: 11.8, heritage: 1420 },
+        tasks: [
+          { text: '경복궁과 한양도성의 풍수지리적 입지 알아보기', done: true },
+          { text: '인천 강화도 갯벌의 생태적 가치 정리하기', done: false },
+          { text: '분당·일산 등 1기 신도시의 형성 배경 이해하기', done: false }
+        ],
+        quiz: [
+          {
+            q: 'Q. 수도권의 서울 도심에서 나타나는 현상으로 지가가 높아 주거 기능이 외곽으로 빠져나가는 현상은?',
+            options: ['도심 공동화 현상', '이촌향도 현상', '열대야 현상', '카르스트 현상'],
+            answer: 0,
+            explanation: '도심은 업무·상업 기능이 집중되어 지가가 높기 때문에 상주인구가 줄어드는 도심 공동화 현상이 나타납니다.'
+          },
+          {
+            q: 'Q. 인천광역시와 서해안 일대에 넓게 발달한 퇴적 지형으로 조수 간만의 차가 커서 형성되는 것은?',
+            options: ['석호', '갯벌', '용암 동굴', '선상지'],
+            answer: 1,
+            explanation: '서해안은 조차가 크고 수심이 얕아 세계 5대 갯벌 중 하나인 광활한 갯벌이 발달해 있습니다.'
+          }
+        ],
+        themes: {
+          topography: {
+            title: '지형 (산과 강)',
+            content: '북한산·관악산 등 기반암이 노출된 돌산(화강암 지형)이 많고, 한강과 임진강 하류에는 넓은 충적 평야(김포 평야 등)가 발달했습니다.',
+            tip: '화강암의 풍화 작용으로 형성된 북한산 인수봉 같은 돌산 특징을 기억하세요!'
+          },
+          coast: {
+            title: '해안 · 섬',
+            content: '리아스식 해안으로 해안선이 매우 복잡하고 강화도, 영종도, 백령도 등 많은 섬이 분포합니다. 조차가 커서 갯벌과 간척지가 발달했습니다.',
+            tip: '인천국제공항은 영종도와 용유도 사이의 갯벌을 간척하여 건설되었습니다.'
+          },
+          culture: {
+            title: '역사 · 문화',
+            content: '조선의 수도 한양의 4대문과 경복궁·창덕궁 등 궁궐 문화가 보존되어 있으며, 수원 화성은 정조 시대의 과학적 축성 기술을 보여줍니다.',
+            tip: '유네스코 세계유산으로 등재된 창덕궁, 종묘, 수원 화성을 연결해 정리하세요.'
+          },
+          food: {
+            title: '특산물 · 음식',
+            content: '이천·여주의 쌀, 강화도의 순무와 인삼, 양평의 맑은 물 농산물, 인천 차이나타운의 짜장면 등 다양한 식문화가 공존합니다.',
+            tip: '이천·여주는 화강암 풍화토와 풍부한 농업용수로 예로부터 진상미가 유명했습니다.'
+          },
+          climate: {
+            title: '기후 특징',
+            content: '대륙성 기후의 영향으로 여름과 겨울의 기온 차이(연교차)가 크며, 서울 도심은 콘크리트 건물과 인공열로 인해 열섬 현상이 뚜렷합니다.',
+            tip: '열섬 현상은 바람이 약하고 맑은 겨울철 밤에 더욱 뚜렷하게 나타납니다.'
+          },
+          summary: {
+            title: '핵심 요약',
+            content: '대한민국 면적의 약 11.8%에 인구의 절반 이상이 밀집한 핵심 지역입니다. 기능 분화(도심·부도심·위성도시)와 교통망 발달이 핵심 키워드입니다.',
+            tip: '수도권 과밀화 문제와 이를 해결하기 위한 국가 균형 발전 정책을 함께 이해하세요.'
+          }
+        }
+      },
+
+      gangwon: {
+        id: 'gangwon',
+        name: '강원권',
+        subCities: '춘천 · 원주 · 강릉 · 속초',
+        subtitle: '태백산맥을 중심으로 산지·고원·동해안 석호가 어우러진 청정 자연 권역',
+        keywords: ['#태백산맥', '#고랭지농업', '#동해안석호', '#카르스트지형', '#겨울다설지'],
+        description: '태백산맥을 경계로 영서 지방과 영동 지방으로 구분됩니다. 해발 고도가 높은 고위평탄면에서는 여름철 서늘한 기후를 이용한 고랭지 농업이 활발합니다.',
+        peakSeason: '최적기: 7월 · 10월',
+        wavePath: 'M 10,60 Q 55,55 95,42 T 185,18 T 270,38',
+        waveArea: 'M 10,60 Q 55,55 95,42 T 185,18 T 270,38 L 270,74 L 10,74 Z',
+        wavePoints: [[10,60], [62,52], [114,36], [166,20], [218,22], [270,38]],
+        weather: {
+          temp: '2°',
+          status: '맑음 · 산간 강풍',
+          high: '5°',
+          low: '-6°',
+          icon: 'wind',
+          climateSummary: '태백산맥을 넘는 푄 현상(높새바람)과 겨울철 북동 기류 유입으로 영동 지방에 많은 눈(다설지)이 내리는 특징이 있습니다.'
+        },
+        metrics: { population: 3.0, area: 16.8, heritage: 390 },
+        tasks: [
+          { text: '대관령 고위평탄면에서 고랭지 채소가 재배되는 이유 정리하기', done: true },
+          { text: '강릉 경포호 등 동해안 석호의 형성 과정 이해하기', done: false },
+          { text: '영월·삼척 일대 석회암 카르스트 지형 조사하기', done: false }
+        ],
+        quiz: [
+          {
+            q: 'Q. 강원도 대관령 일대의 해발 고도가 높은 평탄한 지형에서 여름철 서늘한 기후를 이용해 재배하는 농업은?',
+            options: ['고랭지 농업', '그루갈이 농업', '기업적 곡물 농업', '플랜테이션'],
+            answer: 0,
+            explanation: '대관령 같은 고위평탄면은 여름에도 기온이 서늘해 배추·무 등의 고랭지 채소 재배와 목축업에 유리합니다.'
+          },
+          {
+            q: 'Q. 후빙기 해수면 상승 후 만의 입구가 사주로 막혀 형성된 동해안의 호수(예: 경포호, 화진포)는?',
+            options: ['석호', '칼데라호', '우각호', '인공호'],
+            answer: 0,
+            explanation: '석호는 바닷물과 민물이 섞이는 기수호이며, 하천의 토사 퇴적으로 점차 면적이 줄어드는 특징이 있습니다.'
+          }
+        ],
+        themes: {
+          topography: {
+            title: '지형 (산과 강)',
+            content: '태백산맥과 차령산맥 등 험준한 산지가 발달했으며, 영월·정선·삼척 일대에는 고생대 석회암이 빗물에 녹아 만들어진 카르스트 지형(돌리네, 석회동굴)이 분포합니다.',
+            tip: '고생대 조선 누층군(석회암) 분포 지역 = 시멘트 공업 및 석회동굴 발달!'
+          },
+          coast: {
+            title: '해안 · 섬',
+            content: '동해안은 해안선이 단조롭고 수심이 깊으며, 모래 해안(사빈)과 사주, 그리고 만의 입구가 막혀 생긴 석호(경포호, 청초호)가 발달했습니다.',
+            tip: '서해안(갯벌·리아스식)과 동해안(사빈·석호·해안단구)의 차이를 꼭 비교하세요.'
+          },
+          culture: {
+            title: '역사 · 문화',
+            content: '강릉 단오제(유네스코 인류무형문화유산), 정선 아리랑 등 산간과 해안의 고유한 민속 문화가 잘 보존되어 있으며 2018 평창 동계올림픽이 열렸습니다.',
+            tip: '강릉 오죽헌과 선교장은 영동 지역의 전통 주거 문화를 보여줍니다.'
+          },
+          food: {
+            title: '특산물 · 음식',
+            content: '횡성 한우, 평창·정선의 감자와 옥수수, 춘천 닭갈비와 막국수, 속초·강릉의 오징어 및 명태(황태) 덕장이 유명합니다.',
+            tip: '황태 덕장은 겨울철 큰 일교차와 차가운 바람이 부는 대관령 일대의 기후를 활용한 사례입니다.'
+          },
+          climate: {
+            title: '기후 특징',
+            content: '영동 지방은 동해의 영향으로 같은 위도의 영서 지방보다 겨울 기온이 온화하며, 겨울철 북동풍이 태백산맥에 부딪혀 폭설이 자주 내립니다.',
+            tip: '늦봄~초여름 영동에서 영서로 부는 고온 건조한 바람을 높새바람(푄 현상)이라고 합니다.'
+          },
+          summary: {
+            title: '핵심 요약',
+            content: '태백산맥이라는 지형적 요인이 기후(영동·영서 차이), 농업(고랭지 농업), 지하자원(석회석·무연탄), 관광 산업에 결정적인 영향을 주는 권역입니다.',
+            tip: '경동성 요곡 운동으로 동쪽이 높고 서쪽이 낮은 지형 구조를 떠올려 보세요.'
+          }
+        }
+      },
+
+      chungcheong: {
+        id: 'chungcheong',
+        name: '충청권',
+        subCities: '대전 · 세종 · 청주 · 천안 · 충주',
+        subtitle: '국토의 중심에서 행정·과학·첨단 산업을 이끄는 연결 거점',
+        keywords: ['#세종행정중심', '#대덕연구단지', '#태안해안사구', '#금강유역', '#교통요충지'],
+        description: '수도권과 남부 지방을 잇는 교통의 중심지입니다. 세종특별자치시의 행정 기능과 대전의 과학 연구 기능, 충북·충남의 첨단 제조업이 조화를 이룹니다.',
+        peakSeason: '최적기: 4월 · 10월',
+        wavePath: 'M 10,54 Q 55,40 95,28 T 185,26 T 270,35',
+        waveArea: 'M 10,54 Q 55,40 95,28 T 185,26 T 270,35 L 270,74 L 10,74 Z',
+        wavePoints: [[10,54], [62,38], [114,26], [166,25], [218,28], [270,35]],
+        weather: {
+          temp: '5°',
+          status: '구름 조금',
+          high: '7°',
+          low: '-2°',
+          icon: 'cloud-sun',
+          climateSummary: '중부 내륙과 서해안의 점이 지대로, 온화한 편이나 내륙 분지 지역(충주·청주)은 일교차가 크게 나타납니다.'
+        },
+        metrics: { population: 10.8, area: 16.5, heritage: 680 },
+        tasks: [
+          { text: '태안 신두리 해안사구의 형성 원리와 보전 가치 알아보기', done: false },
+          { text: '세종특별자치시 건설의 목적(수도권 과밀 해소) 정리하기', done: false },
+          { text: '공주·부여 백제역사유적지구의 입지 특징 살펴보기', done: false }
+        ],
+        quiz: [
+          {
+            q: 'Q. 충남 태안군 신두리에 발달한 지형으로, 해변의 모래가 바람에 날려 쌓인 언덕 지형은?',
+            options: ['해안 사구', '해식 절벽', '용암 대지', '삼각주'],
+            answer: 0,
+            explanation: '해안 사구는 모래가 바람에 의해 운반·퇴적되어 형성되며, 지하수를 저장하고 해일 피해를 막아주는 방파제 역할을 합니다.'
+          },
+          {
+            q: 'Q. 수도권의 행정 기능을 분산하고 국가 균형 발전을 위해 건설된 특별자치시는?',
+            options: ['세종특별자치시', '제주특별자치도', '강원특별자치도', '전북특별자치도'],
+            answer: 0,
+            explanation: '세종특별자치시는 중앙행정기관과 국책연구기관이 이전한 행정중심복합도시입니다.'
+          }
+        ],
+        themes: {
+          topography: {
+            title: '지형 (산과 강)',
+            content: '소백산맥과 차령산맥이 뻗어 있으며, 금강과 남한강이 흐릅니다. 충주호·대청호 등 대규모 다목적 댐이 건설되어 용수를 공급합니다.',
+            tip: '금강 하구에는 토사 퇴적을 막기 위한 금강 하굿둑이 건설되어 있습니다.'
+          },
+          coast: {
+            title: '해안 · 섬',
+            content: '태안반도를 중심으로 리아스식 해안이 발달했으며, 천연기념물인 태안 신두리 해안사구와 안면도 등 아름다운 해안 국립공원이 있습니다.',
+            tip: '해안사구는 사빈의 모래가 탁월풍(북서풍)에 날려 배후에 쌓여 만들어집니다.'
+          },
+          culture: {
+            title: '역사 · 문화',
+            content: '공주(웅진)와 부여(사비)를 중심으로 찬란한 백제 문화유산이 남아 있으며, 청주 직지심체요절은 세계 최고(最古)의 금속활자본입니다.',
+            tip: '백제역사유적지구(공주·부여·익산)는 유네스코 세계문화유산입니다.'
+          },
+          food: {
+            title: '특산물 · 음식',
+            content: '금산 인삼, 천안 호두과자, 논산 딸기, 서산 어리굴젓, 예산 사과 등 내륙과 해안의 풍부한 농수산물이 유명합니다.',
+            tip: '금산은 일교차가 크고 배수가 잘되는 분지 지형으로 인삼 재배에 최적입니다.'
+          },
+          climate: {
+            title: '기후 특징',
+            content: '우리나라 중부에 위치해 남부와 북부 기후의 중간 성격을 띠며, 서해안 지역은 겨울철 눈이 비교적 많이 내리는 편입니다.',
+            tip: '차령산맥이 찬 북서풍을 일부 차단해 주기도 합니다.'
+          },
+          summary: {
+            title: '핵심 요약',
+            content: '경부선과 호남선이 분기하는 교통의 요충지이며, 최근 수도권 공장의 이전과 세종시·대덕연구단지 성장으로 인구가 꾸준히 유입되는 권역입니다.',
+            tip: '천안·아산·청주 일대의 디스플레이·반도체 첨단 산업 벨트를 기억하세요.'
+          }
+        }
+      },
+
+      honam: {
+        id: 'honam',
+        name: '호남권',
+        subCities: '광주 · 전주 · 익산 · 여수 · 목포',
+        subtitle: '넓은 충적 평야와 다도해의 풍요로움, 예향과 맛의 고장',
+        keywords: ['#호남평야', '#다도해', '#새만금간척', '#한옥·판소리', '#석유화학·신재생'],
+        description: '우리나라 최대의 곡창 지대인 호남 평야가 펼쳐져 있으며, 남서해안에는 수많은 섬이 어우러진 다도해와 갯벌이 발달해 있습니다.',
+        peakSeason: '최적기: 4월 · 5월 · 10월',
+        wavePath: 'M 10,50 Q 55,34 95,24 T 185,22 T 270,30',
+        waveArea: 'M 10,50 Q 55,34 95,24 T 185,22 T 270,30 L 270,74 L 10,74 Z',
+        wavePoints: [[10,50], [62,33], [114,23], [166,21], [218,24], [270,30]],
+        weather: {
+          temp: '7°',
+          status: '맑음 · 온화',
+          high: '9°',
+          low: '0°',
+          icon: 'sun',
+          climateSummary: '연평균 기온이 높고 강수량이 풍부해 벼농사에 유리하며, 겨울철 서해상에서 유입되는 눈구름의 영향으로 호남 서해안에 많은 눈이 내립니다.'
+        },
+        metrics: { population: 9.7, area: 12.1, heritage: 790 },
+        tasks: [
+          { text: '만경강·동진강 유역의 호남 평야와 간척 사업 알아보기', done: false },
+          { text: '신안·완도 등 다도해 해상 국립공원의 지형 특징 정리하기', done: false },
+          { text: '전주 한옥마을과 슬로시티 문화의 가치 탐구하기', done: false }
+        ],
+        quiz: [
+          {
+            q: 'Q. 만경강과 동진강 유역에 펼쳐진 우리나라 최대의 평야 지대로, 벼농사가 매우 활발한 곳은?',
+            options: ['호남 평야', '김해 평야', '나주 평야', '안성 평야'],
+            answer: 0,
+            explanation: '호남 평야는 낮은 구릉지와 넓은 충적 평야, 그리고 일제강점기 이후 진행된 간척지들이 합쳐져 우리나라 최대 곡창 지대를 이룹니다.'
+          },
+          {
+            q: 'Q. 겨울철 차가운 북서풍이 따뜻한 서해상을 지나며 수증기를 공급받아 많은 눈이 내리는 지역은?',
+            options: ['호남 서해안', '영남 내륙 분지', '동해안 남부', '제주 남부 해안'],
+            answer: 0,
+            explanation: '기단 변질 현상으로 인해 겨울철 호남 서해안과 울릉도는 우리나라의 대표적인 다설지입니다.'
+          }
+        ],
+        themes: {
+          topography: {
+            title: '지형 (산과 강)',
+            content: '동쪽은 소백산맥과 지리산 등 높은 산지이고, 서쪽은 만경강·동진강·영산강이 흐르며 완만한 구릉과 넓은 평야가 펼쳐져 있습니다.',
+            tip: '진안 마이산은 중생대 역암이 차별 침식을 받아 형성된 타포니 지형이 유명합니다.'
+          },
+          coast: {
+            title: '해안 · 섬',
+            content: '후빙기 해수면 상승으로 산지가 침수되어 형성된 다도해(신안, 진도, 완도, 여수)와 광활한 갯벌, 새만금 간척지가 위치합니다.',
+            tip: '전남 신안의 갯벌은 생물 다양성을 인정받아 유네스코 세계자연유산에 등재되었습니다.'
+          },
+          culture: {
+            title: '역사 · 문화',
+            content: '전주 한옥마을, 판소리, 남도 민요 등 전통 예술(예향)이 살아 숨 쉬며, 광주 5·18 민주화운동 기록물은 유네스코 세계기록유산입니다.',
+            tip: '순천만 습지는 연안 습지 최초로 람사르 협약에 등록된 생태 관광지입니다.'
+          },
+          food: {
+            title: '특산물 · 음식',
+            content: '풍부한 농산물과 해산물 덕분에 전주 비빔밥, 남도 한정식, 순창 고추장, 영광 굴비, 보성 녹차 등 대한민국 대표 미식 문화를 자랑합니다.',
+            tip: '순창은 맑은 물과 적당한 습도로 발효 식품(고추장) 산업이 발달했습니다.'
+          },
+          climate: {
+            title: '기후 특징',
+            content: '온대 온난 습윤 기후(Cfa)가 남해안 일대에 나타나며, 겨울철 시베리아 기단이 서해를 건너며 변질되어 호남 서해안에 폭설을 내립니다.',
+            tip: '전남 해남·보성 일대는 온화한 기후 덕분에 차(녹차) 재배의 북방 한계선 부근에 속합니다.'
+          },
+          summary: {
+            title: '핵심 요약',
+            content: '전통적인 농업 중심지에서 광주의 광산업·자동차, 여수·광양의 석유화학·제철 공업, 새만금·전남의 신재생 에너지(태양광·풍력) 산업으로 발전하고 있습니다.',
+            tip: '여수 국가산업단지와 광양 제철소의 임해 공업 입지 조건을 함께 기억하세요.'
+          }
+        }
+      },
+
+      yeongnam: {
+        id: 'yeongnam',
+        name: '영남권',
+        subCities: '부산 · 대구 · 울산 · 포항 · 창원',
+        subtitle: '낙동강 유역과 남동 임해 공업벨트를 품은 해양·산업 중심지',
+        keywords: ['#낙동강삼각주', '#남동임해공업', '#대구분지', '#경주신라문화', '#울릉도·독도'],
+        description: '태백산맥과 소백산맥으로 둘러싸인 낙동강 유역과, 부산·울산·포항·창원을 잇는 대한민국 최대의 중화학 공업 벨트(남동 임해 공업 지역)가 자리하고 있습니다.',
+        peakSeason: '최적기: 4월 · 9월 · 10월',
+        wavePath: 'M 10,48 Q 55,32 95,22 T 185,18 T 270,26',
+        waveArea: 'M 10,48 Q 55,32 95,22 T 185,18 T 270,26 L 270,74 L 10,74 Z',
+        wavePoints: [[10,48], [62,30], [114,20], [166,18], [218,20], [270,26]],
+        weather: {
+          temp: '8°',
+          status: '쾌청 · 온화',
+          high: '11°',
+          low: '1°',
+          icon: 'sun',
+          climateSummary: '남해안과 부산은 겨울에도 따뜻해 눈이 거의 오지 않는 반면, 대구 등 영남 내륙 분지는 여름철 기온이 매우 높고 강수량이 적은 소우지입니다.'
+        },
+        metrics: { population: 24.5, area: 25.4, heritage: 1380 },
+        tasks: [
+          { text: '낙동강 하구 삼각주(을숙도 등)의 형성 조건 파악하기', done: false },
+          { text: '울산·포항·창원 등 남동 임해 공업 지역의 입지 유리함 정리하기', done: false },
+          { text: '화산섬 울릉도와 독도의 지질학적·영토적 가치 이해하기', done: false }
+        ],
+        quiz: [
+          {
+            q: 'Q. 부산·울산·포항·창원 등 영남권 해안 지역에 제철·조선·석유화학 공업이 집중된 이유는?',
+            options: ['원료 수입과 제품 수출에 유리한 항만 입지', '풍부한 석탄 매장량', '넓은 고위평탄면 분포', '냉량한 여름 기후'],
+            answer: 0,
+            explanation: '우리나라는 원자재를 수입해 가공 후 수출하는 구조이므로, 대형 선박 접안이 유리한 남동 해안에 임해 공업 지역이 발달했습니다.'
+          },
+          {
+            q: 'Q. 주변이 산지로 둘러싸여 여름철 기온이 높고 강수량이 적은 영남 내륙의 대표적인 분지 도시는?',
+            options: ['대구', '강릉', '서귀포', '인천'],
+            answer: 0,
+            explanation: '대구 분지는 팔공산과 비슬산 등으로 둘러싸여 지형적 영향으로 연 강수량이 적고 여름철 폭염이 자주 발생합니다.'
+          }
+        ],
+        themes: {
+          topography: {
+            title: '지형 (산과 강)',
+            content: '낙동강이 남해로 흘러들며 하구에 우리나라 최대 규모의 삼각주(김해 평야·을숙도)를 형성했습니다. 동해상에는 신생대 화산섬인 울릉도와 독도가 위치합니다.',
+            tip: '독도는 해저 약 2,000m에서 솟아오른 종상 화산으로, 울릉도보다 먼저 형성되었습니다!'
+          },
+          coast: {
+            title: '해안 · 섬',
+            content: '거제도·남해도 등 리아스식 해안과 한려해상국립공원이 펼쳐져 있으며, 부산은 세계적인 컨테이너 항만 물류 중심지입니다.',
+            tip: '남해안은 침강 해안의 특징으로 만과 곶, 섬이 복잡하게 어우러져 있습니다.'
+          },
+          culture: {
+            title: '역사 · 문화',
+            content: '천년 고도 경주(불국사, 석굴암, 첨성대)의 신라 문화와 안동 하회마을·도산서원의 유교 문화, 합천 해인사 팔만대장경이 유네스코 세계유산입니다.',
+            tip: '경주와 안동은 대한민국을 대표하는 역사 문화 도시입니다.'
+          },
+          food: {
+            title: '특산물 · 음식',
+            content: '부산 돼지국밥과 어묵, 통영 굴, 포항 과메기, 안동 찜닭, 청송·영천 사과 등 바다와 내륙의 특색 있는 음식이 발달했습니다.',
+            tip: '과메기는 겨울철 동해안의 차갑고 건조한 바닷바람에 꽁치나 청어를 얼렸다 녹이며 말린 음식입니다.'
+          },
+          climate: {
+            title: '기후 특징',
+            content: '남해안은 난류(동한 난류)의 영향으로 연평균 기온이 높고 온화하며, 대구 분지는 비그늘 효과로 우리나라에서 강수량이 가장 적은 지역 중 하나입니다.',
+            tip: '같은 영남권이라도 해안(부산)과 분지(대구)의 기온 및 강수 차이를 비교해 보세요.'
+          },
+          summary: {
+            title: '핵심 요약',
+            content: '수도권에 이어 두 번째로 인구가 많은 권역으로, 수출 주도형 중화학 공업(조선·자동차·철강·기계)과 해양 물류가 핵심 성장 동력입니다.',
+            tip: '울산(자동차·조선·석유화학), 포항(제철), 창원(기계), 구미(전자)의 특화 산업을 연결하세요.'
+          }
+        }
+      },
+
+      jeju: {
+        id: 'jeju',
+        name: '제주권',
+        subCities: '제주시 · 서귀포시 · 한라산',
+        subtitle: '신생대 화산 활동이 빚어낸 세계자연유산의 보물섬',
+        keywords: ['#한라산순상화산', '#주상절리·용암동굴', '#기생화산오름', '#돌하르방·밭농사', '#최다우지'],
+        description: '우리나라 최남단에 위치한 화산섬으로, 중앙의 한라산(1,947m)을 중심으로 완만한 경사의 순상 화산체와 360여 개의 오름, 용암 동굴이 분포합니다.',
+        peakSeason: '최적기: 연중 · 5월 · 10월',
+        wavePath: 'M 10,44 Q 55,28 95,20 T 185,16 T 270,22',
+        waveArea: 'M 10,44 Q 55,28 95,20 T 185,16 T 270,22 L 270,74 L 10,74 Z',
+        wavePoints: [[10,44], [62,28], [114,20], [166,16], [218,18], [270,22]],
+        weather: {
+          temp: '11°',
+          status: '맑음 · 해풍',
+          high: '13°',
+          low: '6°',
+          icon: 'sun',
+          climateSummary: '연중 따뜻하고 강수량이 많은 우리나라 대표 다우지이며, 한라산의 높은 해발 고도로 인해 수직적 식생 분포가 뚜렷합니다.'
+        },
+        metrics: { population: 1.3, area: 1.8, heritage: 240 },
+        tasks: [
+          { text: '현무암질 용암으로 형성된 한라산과 용암 동굴(만장굴) 원리 이해하기', done: false },
+          { text: '투수성이 큰 현무암 지질 때문에 밭농사가 발달한 이유 정리하기', done: false },
+          { text: '해발 고도에 따른 한라산의 수직적 식생 분포 살펴보기', done: false }
+        ],
+        quiz: [
+          {
+            q: 'Q. 제주도에 논농사보다 밭농사가 주로 발달하고, 하천이 평소 말라 있는 건천이 많은 가장 큰 이유는?',
+            options: ['현무암의 틈이 많아 빗물이 땅속으로 잘 스며들기 때문', '연 강수량이 매우 적기 때문', '겨울 기온이 영하 20도 이하로 내려가기 때문', '해발 고도가 모두 1,000m 이상이기 때문'],
+            answer: 0,
+            explanation: '제주도는 다공질 현무암이 넓게 분포해 투수성이 매우 높으므로 지표수가 부족해 밭농사가 발달했고, 용천수 주변에 취락이 입지했습니다.'
+          },
+          {
+            q: 'Q. 유동성이 큰 현무암질 용암이 흘러 형성된 동굴로 제주 거문오름 용암동굴계에 속하는 세계자연유산은?',
+            options: ['만장굴', '고수동굴', '환선굴', '광명동굴'],
+            answer: 0,
+            explanation: '만장굴은 화산 활동으로 형성된 용암 동굴이며, 고수동굴과 환선굴은 석회암 지대의 석회 동굴입니다.'
+          }
+        ],
+        themes: {
+          topography: {
+            title: '지형 (산과 강)',
+            content: '유동성이 큰 현무암질 용암이 분출해 경사가 완만한 순상 화산(한라산)을 이루었으며, 측화산인 오름(기생 화산)과 만장굴 등 용암 동굴이 발달했습니다.',
+            tip: '정상부 백록담은 화구호이며, 성산 일출봉은 수중 폭발로 생긴 응회구입니다.'
+          },
+          coast: {
+            title: '해안 · 섬',
+            content: '용암이 바닷물과 만나 급격히 식으면서 수축해 만들어진 육각형 돌기둥 지형인 중문 대포 해안 주상절리대와 용머리 해안이 유명합니다.',
+            tip: '용천수가 솟아나는 해안선을 따라 전통 마을(취락)이 발달했습니다.'
+          },
+          culture: {
+            title: '역사 · 문화',
+            content: '강한 바람을 막기 위한 돌담(밭담), 현무암으로 만든 돌하르방, 제주 해녀 문화(유네스코 인류무형문화유산) 등 독특한 섬 문화가 보존되어 있습니다.',
+            tip: '제주 밭담은 농경지 보호와 방풍 기능을 동시에 수행하는 지혜의 산물입니다.'
+          },
+          food: {
+            title: '특산물 · 음식',
+            content: '감귤·한라봉·천혜향 등 난대성 과일, 제주 흑돼지, 갈치·고등어·옥돔 등 청정 해산물과 고기국수가 대표적입니다.',
+            tip: '온화한 겨울 기온 덕분에 노지 감귤 및 시설 원예 농업이 매우 활발합니다.'
+          },
+          climate: {
+            title: '기후 특징',
+            content: '해양성 기후의 영향으로 연교차가 작고 겨울에도 영하로 잘 내려가지 않습니다. 남쪽에서 유입되는 습한 기류로 연 강수량이 1,500~2,000mm에 달합니다.',
+            tip: '한라산 정상 부근은 고도가 높아 아한대성 침엽수(구상나무)가 자랍니다.'
+          },
+          summary: {
+            title: '핵심 요약',
+            content: '유네스코 세계자연유산, 세계지질공원, 생물권보전지역 등 유네스코 3관왕을 달성한 생태·관광의 중심지이자 화산 지형 학습의 보고입니다.',
+            tip: '화산 지형(현무암·용암동굴)과 석회암 지형(강원도 카르스트·석회동굴)을 구분하는 문제가 자주 출제됩니다!'
+          }
+        }
+      }
+    };
+
+    // =========================================================
+    // 2. 앱 상태 관리 (State)
+    // =========================================================
+    let currentRegionId = 'sudo';
+    let exploredRegions = new Set(['sudo', 'yeongnam']); // 기본 2개 권역 탐사 완료 상태
+    let currentQuizIndex = 0;
+    let quizScore = 0;
+    let quizAnswered = false;
+
+    // =========================================================
+    // 3. 초기화 및 렌더링 함수
+    // =========================================================
+    window.onload = function () {
+      lucide.createIcons();
+      updateDateDisplay();
+      selectRegion('sudo');
+      updateProgressUI();
+    };
+
+    // 오늘 날짜 표시
+    function updateDateDisplay() {
+      const now = new Date();
+      const days = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+      const year = now.getFullYear();
+      const month = now.getMonth() + 1;
+      const date = now.getDate();
+      const dayName = days[now.getDay()];
+
+      document.getElementById('today-date').textContent = `${year}년 ${month}월 ${date}일`;
+      document.getElementById('today-day').textContent = `${dayName} · 한국지리 탐사 일지`;
+    }
+
+    // 권역 선택 핵심 함수
+    function selectRegion(regionId) {
+      currentRegionId = regionId;
+      currentQuizIndex = 0;
+      quizAnswered = false;
+      const data = REGIONS_DATA[regionId];
+
+      // 1) 지도 SVG 선택 상태 업데이트
+      document.querySelectorAll('.korea-region').forEach(el => {
+        el.classList.remove('selected');
+      });
+      const targetPath = document.getElementById(`map-${regionId}`);
+      if (targetPath) targetPath.classList.add('selected');
+      if (regionId === 'sudo') {
+        const island = document.getElementById('map-sudo-island');
+        if (island) island.classList.add('selected');
+      }
+
+      // 2) 필 버튼 활성 상태 업데이트
+      document.querySelectorAll('.region-pill').forEach(btn => {
+        if (btn.dataset.pill === regionId) {
+          btn.className = 'region-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-600 text-white shadow-md shadow-blue-500/30 transition cursor-pointer';
+        } else {
+          btn.className = 'region-pill px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white/5 text-slate-300 hover:bg-white/10 transition cursor-pointer';
+        }
+      });
+
+      // 3) 카드 1: 제목, 부제, 키워드, 설명, 웨이브 차트 업데이트
+      document.getElementById('region-title').innerHTML = `${data.name} <span class="text-base font-normal text-slate-400 ml-1">${data.subCities}</span>`;
+      document.getElementById('region-subtitle').textContent = data.subtitle;
+      document.getElementById('region-description').textContent = data.description;
+      document.getElementById('peak-season-label').textContent = data.peakSeason;
+
+      const keywordsBox = document.getElementById('region-keywords');
+      keywordsBox.innerHTML = data.keywords.map(kw =>
+        `<span class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-blue-500/10 text-blue-300 border border-blue-400/20">${kw}</span>`
+      ).join('');
+
+      // 웨이브 라인 및 노드 점 업데이트
+      document.getElementById('region-wave-line').setAttribute('d', data.wavePath);
+      document.getElementById('region-wave-area').setAttribute('d', data.waveArea);
+      const dotsGroup = document.getElementById('region-wave-dots');
+      dotsGroup.innerHTML = data.wavePoints.map(([cx, cy], idx) =>
+        `<circle cx="${cx}" cy="${cy}" r="${idx === 3 ? 4 : 2.8}" fill="${idx === 3 ? '#38BDF8' : '#60A5FA'}" stroke="#0E1320" stroke-width="1.5" />`
+      ).join('');
+
+      // 탐사 완료 버튼 상태 업데이트
+      updateExploreButtonState();
+
+      // 4) 카드 2: 날씨 & 기후 카드 업데이트
+      document.getElementById('weather-region-tag').textContent = `${data.name} 기준`;
+      document.getElementById('weather-temp').textContent = data.weather.temp;
+      document.getElementById('weather-status').textContent = data.weather.status;
+      document.getElementById('weather-high').textContent = `최고: ${data.weather.high}`;
+      document.getElementById('weather-low').textContent = `최저: ${data.weather.low}`;
+      document.getElementById('climate-summary').textContent = data.weather.climateSummary;
+      document.getElementById('weather-icon').setAttribute('data-lucide', data.weather.icon);
+
+      // 5) 카드 4: 한국지리 미니 퀴즈 업데이트
+      renderQuiz();
+
+      // 6) 카드 5: 탐방·학습 체크리스트 업데이트
+      renderChecklist();
+
+      // 7) 카드 6: 캡슐 막대 차트 강조 업데이트
+      renderBarChart();
+
+      // 8) 카드 7: 테마 숏컷 헤더 이름 업데이트
+      document.getElementById('theme-region-name').textContent = data.name;
+
+      lucide.createIcons();
+    }
+
+    // =========================================================
+    // 4. 탐사 완료 토글 & 원형 게이지 업데이트
+    // =========================================================
+    function toggleExploredRegion() {
+      const data = REGIONS_DATA[currentRegionId];
+      if (exploredRegions.has(currentRegionId)) {
+        exploredRegions.delete(currentRegionId);
+        showToast(`${data.name} 탐사 완료 표시를 해제했습니다.`);
+      } else {
+        exploredRegions.add(currentRegionId);
+        showToast(`🎉 ${data.name} 탐사를 완료했습니다!`);
+      }
+      updateExploreButtonState();
+      updateProgressUI();
+    }
+
+    function updateExploreButtonState() {
+      const isExplored = exploredRegions.has(currentRegionId);
+      const btn = document.getElementById('explore-toggle-btn');
+      const text = document.getElementById('explore-toggle-text');
+      const badge = document.getElementById('region-badge-status');
+
+      // 지도 상의 explored 클래스 갱신
+      Object.keys(REGIONS_DATA).forEach(key => {
+        const el = document.getElementById(`map-${key}`);
+        if (!el) return;
+        if (exploredRegions.has(key)) {
+          el.classList.add('explored');
+        } else {
+          el.classList.remove('explored');
+        }
+      });
+
+      if (isExplored) {
+        btn.className = 'flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/40 text-emerald-300 hover:bg-emerald-500/30';
+        text.textContent = '탐사 완료됨 ✓';
+        badge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300';
+        badge.textContent = '탐사 완료';
+      } else {
+        btn.className = 'flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition cursor-pointer bg-blue-500/15 border-blue-400/30 text-blue-300 hover:bg-blue-500/25';
+        text.textContent = '탐사 완료 표시';
+        badge.className = 'text-[11px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300';
+        badge.textContent = '탐사 중';
+      }
+    }
+
+    function updateProgressUI() {
+      const total = 6;
+      const count = exploredRegions.size;
+      const percent = Math.round((count / total) * 100);
+
+      document.getElementById('progress-percent').textContent = percent;
+      document.getElementById('explored-count').textContent = count;
+      document.getElementById('ring-fraction').textContent = `${count} / ${total}`;
+
+      // 원형 SVG 둘레 계산 (r=48 -> 2 * PI * 48 ≈ 301.59)
+      const circumference = 301.59;
+      const offset = circumference - (percent / 100) * circumference;
+      document.getElementById('progress-ring-circle').style.strokeDashoffset = offset;
+
+      const msgEl = document.getElementById('progress-message');
+      if (count === 0) {
+        msgEl.textContent = '지도의 권역을 눌러 첫 번째 탐사를 시작해보세요!';
+      } else if (count < 3) {
+        msgEl.textContent = '좋은 출발이에요! 다른 권역도 클릭해 탐사해보세요.';
+      } else if (count < 6) {
+        msgEl.textContent = '절반 이상 탐사 완료! 한국지리 마스터가 되어가고 있어요.';
+      } else {
+        msgEl.textContent = '🏆 축하합니다! 대한민국 모든 권역 탐사를 완료했습니다!';
+      }
+    }
+
+    // =========================================================
+    // 5. 한국지리 미니 퀴즈 렌더링 & 채점
+    // =========================================================
+    function renderQuiz() {
+      const data = REGIONS_DATA[currentRegionId];
+      const quizObj = data.quiz[currentQuizIndex % data.quiz.length];
+      quizAnswered = false;
+
+      document.getElementById('quiz-region-badge').textContent = `${data.name} 문제`;
+      document.getElementById('quiz-question').textContent = quizObj.q;
+      document.getElementById('quiz-feedback').className = 'text-xs text-slate-400';
+      document.getElementById('quiz-feedback').textContent = '정답을 선택하면 해설을 확인할 수 있어요!';
+
+      const optionsBox = document.getElementById('quiz-options');
+      optionsBox.innerHTML = quizObj.options.map((opt, idx) => `
+        <button onclick="checkQuizAnswer(${idx})" id="quiz-opt-${idx}" class="text-left px-3.5 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.07] text-xs font-medium text-slate-200 transition cursor-pointer flex items-center gap-2">
+          <span class="w-5 h-5 rounded-md bg-white/10 flex items-center justify-center text-[11px] font-bold text-slate-300 shrink-0">${idx + 1}</span>
+          <span>${opt}</span>
+        </button>
+      `).join('');
+    }
+
+    function checkQuizAnswer(selectedIdx) {
+      if (quizAnswered) return;
+      quizAnswered = true;
+
+      const data = REGIONS_DATA[currentRegionId];
+      const quizObj = data.quiz[currentQuizIndex % data.quiz.length];
+      const feedbackEl = document.getElementById('quiz-feedback');
+
+      quizObj.options.forEach((_, idx) => {
+        const btn = document.getElementById(`quiz-opt-${idx}`);
+        btn.classList.remove('hover:bg-white/[0.09]');
+        if (idx === quizObj.answer) {
+          btn.className = 'text-left px-3.5 py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-xs font-semibold text-emerald-200 flex items-center gap-2';
+        } else if (idx === selectedIdx) {
+          btn.className = 'text-left px-3.5 py-2.5 rounded-xl bg-rose-500/20 border border-rose-400/50 text-xs font-medium text-rose-200 flex items-center gap-2';
+        }
+      });
+
+      if (selectedIdx === quizObj.answer) {
+        quizScore += 10;
+        document.getElementById('quiz-score').textContent = `${quizScore}점`;
+        feedbackEl.className = 'text-xs text-emerald-300 font-medium';
+        feedbackEl.textContent = `정답입니다! (+10점) ${quizObj.explanation}`;
+      } else {
+        feedbackEl.className = 'text-xs text-amber-300 font-medium';
+        feedbackEl.textContent = `아쉬워요! ${quizObj.explanation}`;
+      }
+    }
+
+    function nextQuizQuestion() {
+      currentQuizIndex++;
+      renderQuiz();
+    }
+
+    // =========================================================
+    // 6. 지역별 탐방·학습 체크리스트
+    // =========================================================
+    function renderChecklist() {
+      const data = REGIONS_DATA[currentRegionId];
+      document.getElementById('checklist-subtitle').textContent = `${data.name} 핵심 지리 포인트 체크`;
+
+      const listEl = document.getElementById('checklist-items');
+      listEl.innerHTML = data.tasks.map((task, idx) => `
+        <li onclick="toggleTask(${idx})" class="flex items-center justify-between gap-3 p-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/[0.05] cursor-pointer transition">
+          <div class="flex items-center gap-3">
+            <div class="w-5 h-5 rounded-full flex items-center justify-center transition ${task.done ? 'bg-blue-500 text-white shadow-sm shadow-blue-500/50' : 'border border-slate-500 text-transparent'}">
+              <i data-lucide="check" class="w-3 h-3"></i>
+            </div>
+            <span class="text-xs sm:text-[13px] ${task.done ? 'line-through text-slate-400' : 'text-slate-200 font-medium'}">
+              ${task.text}
+            </span>
+          </div>
+          <span class="text-[11px] font-medium shrink-0 ${task.done ? 'text-slate-500' : 'text-amber-400'}">
+            ${task.done ? '완료됨' : '학습 예정'}
+          </span>
+        </li>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    function toggleTask(idx) {
+      const data = REGIONS_DATA[currentRegionId];
+      data.tasks[idx].done = !data.tasks[idx].done;
+      renderChecklist();
+    }
+
+    function toggleAddTaskInput() {
+      const form = document.getElementById('add-task-form');
+      form.classList.toggle('hidden');
+      if (!form.classList.contains('hidden')) {
+        document.getElementById('new-task-input').focus();
+      }
+    }
+
+    function addCustomTask(e) {
+      e.preventDefault();
+      const input = document.getElementById('new-task-input');
+      const val = input.value.trim();
+      if (!val) return;
+
+      REGIONS_DATA[currentRegionId].tasks.unshift({ text: val, done: false });
+      input.value = '';
+      document.getElementById('add-task-form').classList.add('hidden');
+      renderChecklist();
+      showToast('새로운 지역 학습 목표가 추가되었습니다.');
+    }
+
+    // =========================================================
+    // 7. 권역별 주요 지표 캡슐 세로 막대 차트
+    // =========================================================
+    function renderBarChart() {
+      const metric = document.getElementById('metric-selector').value;
+      const container = document.getElementById('bar-chart-container');
+      const order = ['sudo', 'gangwon', 'chungcheong', 'honam', 'yeongnam', 'jeju'];
+      const shortNames = {
+        sudo: '수도권',
+        gangwon: '강원',
+        chungcheong: '충청',
+        honam: '호남',
+        yeongnam: '영남',
+        jeju: '제주'
+      };
+
+      const values = order.map(id => REGIONS_DATA[id].metrics[metric]);
+      const maxVal = Math.max(...values);
+
+      container.innerHTML = order.map(id => {
+        const val = REGIONS_DATA[id].metrics[metric];
+        const heightPercent = Math.max(16, Math.round((val / maxVal) * 100));
+        const isSelected = id === currentRegionId;
+        const unit = metric === 'heritage' ? '건' : '%';
+
+        return `
+          <div onclick="selectRegion('${id}')" class="flex flex-col items-center justify-end h-full cursor-pointer group">
+            <!-- 플로팅 수치 배지 (선택된 권역 또는 호버 시 강조) -->
+            <div class="mb-2 px-2 py-0.5 rounded-lg text-[10px] font-bold tabular-nums transition ${isSelected ? 'bg-[#1E293B] text-white border border-blue-400/40 shadow-lg' : 'text-slate-400 opacity-80 group-hover:opacity-100'}">
+              ${val}${unit}
+            </div>
+            <!-- 캡슐 바 -->
+            <div class="w-3.5 sm:w-4 capsule-bar ${isSelected ? 'highlighted' : 'opacity-75 group-hover:opacity-100'}" style="height: ${heightPercent}%;"></div>
+            <!-- 하단 권역 라벨 -->
+            <span class="mt-2.5 text-[11px] font-medium ${isSelected ? 'text-white font-bold' : 'text-slate-400'}">
+              ${shortNames[id]}
+            </span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================
+    // 8. 테마 숏컷 모달 팝업 제어
+    // =========================================================
+    function openThemeModal(themeKey) {
+      const data = REGIONS_DATA[currentRegionId];
+      const themeInfo = data.themes[themeKey];
+      const iconMap = {
+        topography: 'mountain',
+        coast: 'waves',
+        culture: 'landmark',
+        food: 'utensils',
+        climate: 'thermometer-sun',
+        summary: 'book-open-check'
+      };
+
+      document.getElementById('modal-region-tag').textContent = `${data.name} (${data.subCities})`;
+      document.getElementById('modal-title').textContent = themeInfo.title;
+      document.getElementById('modal-content').textContent = themeInfo.content;
+      document.getElementById('modal-exam-tip').textContent = `💡 한국지리 팁: ${themeInfo.tip}`;
+
+      const iconBox = document.getElementById('modal-icon-box');
+      iconBox.innerHTML = `<i data-lucide="${iconMap[themeKey]}" class="w-5 h-5"></i>`;
+      lucide.createIcons();
+
+      const modal = document.getElementById('theme-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function hideModal() {
+      const modal = document.getElementById('theme-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function closeThemeModal(e) {
+      if (e.target.id === 'theme-modal') {
+        hideModal();
+      }
+    }
+
+    // =========================================================
+    // 9. 유틸리티 (스크롤 이동 및 토스트 메시지)
+    // =========================================================
+    function scrollToSection(sectionId, btnEl) {
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      if (btnEl) btnEl.classList.add('active');
+
+      const target = document.getElementById(sectionId);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      document.getElementById('toast-message').textContent = msg;
+      box.classList.remove('hidden');
+      box.classList.add('flex');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.classList.add('hidden');
+        box.classList.remove('flex');
+      }, 2600);
+    }
+  </script>
+</body>
+</html>
